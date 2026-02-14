@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StarHub CBT Admin</title>
+<style>
+body{ font-family:Arial,sans-serif; padding:20px; background:#f4f6f9; }
+h2,h3{ color:#0b3d0b; }
+input, button{ padding:8px; margin:5px 0; border-radius:4px; border:1px solid #ccc; }
+button{ cursor:pointer; background:#0b3d0b; color:white; border:none; }
+.card{ background:white; padding:12px; border-radius:8px; margin:10px 0; box-shadow:0 2px 6px rgba(0,0,0,0.1); }
+.card-header{ font-weight:bold; margin-bottom:6px; }
+.card p{ margin:2px 0; }
+.card button{ margin-top:6px; background:#d32f2f; }
+.section{ margin-top:20px; }
+</style>
+</head>
+<body>
+
+<h2>StarHub CBT Admin Panel</h2>
+
+<!-- Set Exam Timing -->
+<div class="section">
+  <h3>Set Exam Timing</h3>
+  <input type="number" id="examDuration" placeholder="Duration in minutes"><br>
+  <input type="datetime-local" id="examStartTime"><br>
+  <input type="datetime-local" id="examEndTime"><br>
+  <button onclick="setExamSettings()">Save Exam Settings</button>
+</div>
+
+<!-- Active Sessions -->
+<div class="section">
+  <h3>Active Candidate Sessions</h3>
+  <button onclick="loadSessions()">Load Sessions</button>
+  <div id="sessionsList"></div>
+</div>
+
+<!-- Submitted Results -->
+<div class="section">
+  <h3>Submitted Results</h3>
+  <button onclick="openResultsPage()">View Results</button>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script>
+/******** FIREBASE CONFIGURATION ********/
+const firebaseConfig = {
+  apiKey: "AIzaSyBQHoqSFbY_Z4DbwGbFzrPg2chbE7gdS04",
+  authDomain: "starhub-cbt-system.firebaseapp.com",
+  projectId: "starhub-cbt-system",
+  storageBucket: "starhub-cbt-system.appspot.com",
+  messagingSenderId: "738358959988",
+  appId: "1:738358959988:web:5ba5600cc7b6d107add621",
+  measurementId: "G-QD9766ZNVJ"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+/******** FUNCTIONS ********/
+async function setExamSettings(){
+  const durationMinutes = parseInt(document.getElementById("examDuration").value);
+  const startTimeInput = document.getElementById("examStartTime").value;
+  const endTimeInput = document.getElementById("examEndTime").value;
+
+  if(!durationMinutes || !startTimeInput || !endTimeInput){
+    alert("Please fill all fields correctly"); return;
+  }
+
+  const startTime = new Date(startTimeInput).getTime();
+  const endTime = new Date(endTimeInput).getTime();
+  if(endTime <= startTime){
+    alert("End time must be after start time"); return;
+  }
+
+  await db.collection("settings").doc("examConfig").set({
+    durationMinutes, startTime, endTime
+  }, {merge:true});
+
+  alert(`Exam settings saved:\nDuration: ${durationMinutes} mins\nStart: ${new Date(startTime).toLocaleString()}\nEnd: ${new Date(endTime).toLocaleString()}`);
+}
+
+async function loadSessions(){
+  const container = document.getElementById("sessionsList");
+  container.innerHTML = "";
+  const snapshot = await db.collection("cbtSessions").get();
+  snapshot.forEach(doc=>{
+    const d = doc.data();
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `
+      <div class="card-header">${d.candidateName}</div>
+      <p><strong>Start Time:</strong> ${new Date(d.startedAt?.seconds*1000 || Date.now()).toLocaleString()}</p>
+      <p><strong>End Time:</strong> ${new Date(d.endTime).toLocaleString()}</p>
+      <button onclick="forceSubmit('${d.fingerprint}')">Force Submit</button>
+    `;
+    container.appendChild(card);
+  });
+}
+
+function openResultsPage(){
+  window.open("adminResults.html","_blank");
+}
+
+async function forceSubmit(fingerprint){
+  if(!confirm("Force submit this candidate?")) return;
+  await db.collection("cbtSessions").doc(fingerprint).update({endTime: Date.now()});
+  alert("Candidate forced to submit");
+}
+</script>
+
+</body>
+</html>
